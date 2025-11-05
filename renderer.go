@@ -1,6 +1,8 @@
 package main
 
 import (
+	"ebitgame/physics"
+
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 )
@@ -38,16 +40,32 @@ func (r *Renderer) DrawTiles(screen *ebiten.Image, level [][]int, cameraX, camer
 				if tileX+TileSize >= 0 && tileX < ScreenWidth && tileY+TileSize >= 0 && tileY < ScreenHeight {
 					ebitenutil.DrawRect(screen, tileX, tileY, TileSize, TileSize, ColorTileFalling)
 				}
+			} else if tile == TileWater {
+				tileX := float64(x*TileSize) - cameraX
+				tileY := float64(y*TileSize) - cameraY
+
+				// Only draw tiles visible on screen
+				if tileX+TileSize >= 0 && tileX < ScreenWidth && tileY+TileSize >= 0 && tileY < ScreenHeight {
+					ebitenutil.DrawRect(screen, tileX, tileY, TileSize, TileSize, ColorWater)
+				}
+			} else if tile == TileWaterSource {
+				tileX := float64(x*TileSize) - cameraX
+				tileY := float64(y*TileSize) - cameraY
+
+				// Only draw tiles visible on screen
+				if tileX+TileSize >= 0 && tileX < ScreenWidth && tileY+TileSize >= 0 && tileY < ScreenHeight {
+					ebitenutil.DrawRect(screen, tileX, tileY, TileSize, TileSize, ColorWaterSource)
+				}
 			}
 		}
 	}
 }
 
 // DrawFallingTiles draws animated falling tiles
-func (r *Renderer) DrawFallingTiles(screen *ebiten.Image, fallingTiles map[string]*FallingTile, cameraX, cameraY float64) {
+func (r *Renderer) DrawFallingTiles(screen *ebiten.Image, fallingTiles map[string]*physics.FallingTile, cameraX, cameraY float64) {
 	for _, tile := range fallingTiles {
-		tileX := float64(tile.gridX*TileSize) - cameraX
-		tileY := float64(tile.gridY*TileSize) + tile.offsetY - cameraY
+		tileX := float64(tile.GridX*TileSize) - cameraX
+		tileY := float64(tile.GridY*TileSize) + tile.OffsetY - cameraY
 
 		// Only draw tiles visible on screen
 		if tileX+TileSize >= 0 && tileX < ScreenWidth && tileY+TileSize >= 0 && tileY < ScreenHeight {

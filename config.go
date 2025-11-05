@@ -10,14 +10,16 @@ const (
 
 // Tile constants
 const (
-	TileSize = 32
+	TileSize = 16
 )
 
 // Tile types
 const (
-	TileEmpty   = 0
-	TileSolid   = 1
-	TileFalling = 2
+	TileEmpty       = 0
+	TileSolid       = 1
+	TileFalling     = 2
+	TileWater       = 3
+	TileWaterSource = 4
 )
 
 // Physics constants
@@ -28,6 +30,7 @@ const (
 	MaxFallSpeed  = 10.0
 	MaxRiseSpeed  = -12.0
 	FallingSpeed  = 10.0
+	WaterFlowSpeed = 2.0
 )
 
 // Colors
@@ -36,4 +39,6 @@ var (
 	ColorTileSolid    = color.RGBA{139, 69, 19, 255}
 	ColorTileFalling  = color.RGBA{128, 128, 128, 255}
 	ColorPlayer       = color.RGBA{255, 0, 0, 255}
+	ColorWater        = color.RGBA{30, 144, 255, 180}
+	ColorWaterSource  = color.RGBA{0, 100, 200, 255}
 )

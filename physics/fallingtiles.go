@@ -1,12 +1,26 @@
-package main
+package physics
 
 import "fmt"
 
+// Tile types (constants from main package)
+const (
+	TileEmpty   = 0
+	TileSolid   = 1
+	TileFalling = 2
+)
+
+// Constants
+const (
+	TileSize     = 16
+	FallingSpeed = 10.0
+)
+
 // FallingTile represents a tile that's currently falling
 type FallingTile struct {
-	gridX, gridY int
-	offsetY      float64
-	falling      bool
+	GridX   int
+	GridY   int
+	OffsetY float64
+	Falling bool
 }
 
 // TileManager manages falling tiles
@@ -26,10 +40,10 @@ func (tm *TileManager) ActivateFallingTile(gridX, gridY int) {
 	key := fmt.Sprintf("%d,%d", gridX, gridY)
 	if _, exists := tm.fallingTiles[key]; !exists {
 		tm.fallingTiles[key] = &FallingTile{
-			gridX:   gridX,
-			gridY:   gridY,
-			offsetY: 0,
-			falling: true,
+			GridX:   gridX,
+			GridY:   gridY,
+			OffsetY: 0,
+			Falling: true,
 		}
 	}
 }
@@ -57,31 +71,31 @@ func (tm *TileManager) CheckPlayerOnFallingTiles(playerX, playerY, playerWidth, 
 // Update updates all falling tiles
 func (tm *TileManager) Update(level [][]int) {
 	for key, tile := range tm.fallingTiles {
-		if tile.falling {
+		if tile.Falling {
 			// Remove tile from level after it starts falling
-			if tile.offsetY > TileSize/4 {
-				level[tile.gridY][tile.gridX] = TileEmpty
+			if tile.OffsetY > TileSize/4 {
+				level[tile.GridY][tile.GridX] = TileEmpty
 			}
 
-			tile.offsetY += FallingSpeed
+			tile.OffsetY += FallingSpeed
 
 			// Calculate the current grid position based on offset
-			currentGridY := tile.gridY + int(tile.offsetY)/TileSize
+			currentGridY := tile.GridY + int(tile.OffsetY)/TileSize
 
 			// Check if there's a solid tile below
 			belowGridY := currentGridY + 1
 			if belowGridY >= len(level) {
 				// Reached bottom of map - convert to solid at current position
-				if currentGridY >= 0 && currentGridY < len(level) && tile.gridX >= 0 && tile.gridX < len(level[0]) {
-					level[currentGridY][tile.gridX] = TileSolid
+				if currentGridY >= 0 && currentGridY < len(level) && tile.GridX >= 0 && tile.GridX < len(level[0]) {
+					level[currentGridY][tile.GridX] = TileSolid
 				}
 				delete(tm.fallingTiles, key)
-			} else if tile.gridX >= 0 && tile.gridX < len(level[0]) && belowGridY >= 0 && belowGridY < len(level) {
+			} else if tile.GridX >= 0 && tile.GridX < len(level[0]) && belowGridY >= 0 && belowGridY < len(level) {
 				// Check if there's a solid tile below
-				if level[belowGridY][tile.gridX] == TileSolid {
+				if level[belowGridY][tile.GridX] == TileSolid {
 					// Stop falling and place tile on top of the solid block
 					if currentGridY >= 0 && currentGridY < len(level) {
-						level[currentGridY][tile.gridX] = TileSolid
+						level[currentGridY][tile.GridX] = TileSolid
 					}
 					delete(tm.fallingTiles, key)
 				}

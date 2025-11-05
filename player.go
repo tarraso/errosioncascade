@@ -14,8 +14,8 @@ func NewPlayer(x, y float64) *Player {
 	return &Player{
 		x:      x,
 		y:      y,
-		width:  20,
-		height: 30,
+		width:  40,
+		height: 60,
 	}
 }
 

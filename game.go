@@ -1,16 +1,19 @@
 package main
 
 import (
+	"ebitgame/physics"
+
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Game represents the game state
 type Game struct {
-	player      *Player
-	camera      *Camera
-	level       *Level
-	tileManager *TileManager
-	renderer    *Renderer
+	player       *Player
+	camera       *Camera
+	level        *Level
+	tileManager  *physics.TileManager
+	waterManager *physics.WaterManager
+	renderer     *Renderer
 }
 
 // NewGame creates a new game instance
@@ -18,15 +21,17 @@ func NewGame() *Game {
 	player := NewPlayer(50, 50)
 	camera := NewCamera()
 	level := NewLevel(LoadLevel1())
-	tileManager := NewTileManager()
+	tileManager := physics.NewTileManager()
+	waterManager := physics.NewWaterManager()
 	renderer := NewRenderer()
 
 	return &Game{
-		player:      player,
-		camera:      camera,
-		level:       level,
-		tileManager: tileManager,
-		renderer:    renderer,
+		player:       player,
+		camera:       camera,
+		level:        level,
+		tileManager:  tileManager,
+		waterManager: waterManager,
+		renderer:     renderer,
 	}
 }
 
@@ -47,6 +52,9 @@ func (g *Game) Update() error {
 
 	// Update falling tiles
 	g.tileManager.Update(g.level.GetData())
+
+	// Update water physics
+	g.waterManager.Update(g.level.GetData())
 
 	// Update camera to follow player
 	playerCenterX, playerCenterY := g.player.GetPosition()
