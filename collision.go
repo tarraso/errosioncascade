@@ -19,7 +19,8 @@ func CheckTileCollision(x, y, width, height float64, level [][]int) bool {
 			continue
 		}
 
-		if level[tileY][tileX] == TileSolid || level[tileY][tileX] == TileFalling {
+		tile := level[tileY][tileX]
+		if tile == TileSolid || tile == TileFallable || tile == TileFallenSolid {
 			return true
 		}
 	}

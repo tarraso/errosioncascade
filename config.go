@@ -17,9 +17,10 @@ const (
 const (
 	TileEmpty       = 0
 	TileSolid       = 1
-	TileFalling     = 2
+	TileFallable    = 2
 	TileWater       = 3
 	TileWaterSource = 4
+	TileFallenSolid = 5 // Solid tile created from a fallen tile
 )
 
 // Physics constants
@@ -29,16 +30,17 @@ const (
 	MoveSpeed     = 3.0
 	MaxFallSpeed  = 10.0
 	MaxRiseSpeed  = -12.0
-	FallingSpeed  = 10.0
+	FallableSpeed = 10.0
 	WaterFlowSpeed = 2.0
 )
 
 // Colors
 var (
-	ColorSky          = color.RGBA{135, 206, 235, 255}
-	ColorTileSolid    = color.RGBA{139, 69, 19, 255}
-	ColorTileFalling  = color.RGBA{128, 128, 128, 255}
-	ColorPlayer       = color.RGBA{255, 0, 0, 255}
-	ColorWater        = color.RGBA{30, 144, 255, 180}
-	ColorWaterSource  = color.RGBA{0, 100, 200, 255}
+	ColorSky            = color.RGBA{135, 206, 235, 255}
+	ColorTileSolid      = color.RGBA{139, 69, 19, 255}
+	ColorTileFallable   = color.RGBA{128, 128, 128, 255}
+	ColorTileFallenSolid = color.RGBA{100, 100, 100, 255} // Darker grey for fallen tiles
+	ColorPlayer         = color.RGBA{255, 0, 0, 255}
+	ColorWater          = color.RGBA{30, 144, 255, 180}
+	ColorWaterSource    = color.RGBA{0, 100, 200, 255}
 )
