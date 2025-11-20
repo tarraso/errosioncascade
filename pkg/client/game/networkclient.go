@@ -4,6 +4,7 @@ import (
 	"erosioncascade/pkg/client/network"
 	"erosioncascade/pkg/shared/protocol"
 	"erosioncascade/pkg/shared/types"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -14,9 +15,11 @@ type NetworkClient struct {
 	conn *network.KCPConnection
 
 	// Connection state
-	connected bool
-	playerID  uint32
-	connMutex sync.RWMutex
+	connected    bool
+	playerID     uint32
+	connMutex    sync.RWMutex
+	reconnecting bool
+	reconnMutex  sync.Mutex
 
 	// World state from server
 	worldWidth  int
@@ -90,6 +93,46 @@ func (nc *NetworkClient) Connect(playerName string) error {
 // Disconnect disconnects from the server
 func (nc *NetworkClient) Disconnect() {
 	nc.conn.Disconnect()
+}
+
+// TryReconnect attempts to reconnect to the server
+func (nc *NetworkClient) TryReconnect(playerName string) error {
+	// Prevent concurrent reconnection attempts
+	nc.reconnMutex.Lock()
+	if nc.reconnecting {
+		nc.reconnMutex.Unlock()
+		return fmt.Errorf("reconnection already in progress")
+	}
+	nc.reconnecting = true
+	nc.reconnMutex.Unlock()
+
+	defer func() {
+		nc.reconnMutex.Lock()
+		nc.reconnecting = false
+		nc.reconnMutex.Unlock()
+	}()
+
+	// Ensure we are fully disconnected first
+	nc.Disconnect()
+
+	// Small delay to ensure cleanup
+	time.Sleep(100 * time.Millisecond)
+
+	// Create a new connection instance since the old one is closed
+	// We need to preserve the address
+	addr := nc.conn.GetAddress()
+	if addr == "" {
+		return fmt.Errorf("no server address configured")
+	}
+
+	nc.conn = network.NewKCPConnection(addr)
+
+	// Re-setup callbacks
+	nc.conn.OnConnected = nc.onConnected
+	nc.conn.OnDisconnected = nc.onDisconnected
+	nc.conn.OnMessage = nc.onMessage
+
+	return nc.Connect(playerName)
 }
 
 // SendInput sends player input to the server

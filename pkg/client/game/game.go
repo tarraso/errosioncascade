@@ -16,13 +16,20 @@ type Game struct {
 	// Networking
 	netClient *NetworkClient
 	connected bool
+	playerID  uint32
+
+	// Reconnection state
+	reconnecting         bool
+	lastReconnectAttempt time.Time
+	reconnectInterval    time.Duration
+
+	// Camera
+	camera *Camera
 
 	// Local player state (for prediction)
 	player *Player
-	camera *Camera
 
 	// Server state
-	playerID    uint32
 	levelWidth  int
 	levelHeight int
 	frameCount  uint64
@@ -42,11 +49,12 @@ func NewGame() *Game {
 	renderer := NewRenderer()
 
 	game := &Game{
-		netClient: netClient,
-		connected: false,
-		player:    player,
-		camera:    camera,
-		renderer:  renderer,
+		netClient:         netClient,
+		connected:         false,
+		player:            player,
+		camera:            camera,
+		renderer:          renderer,
+		reconnectInterval: 2 * time.Second,
 	}
 
 	// Setup network callbacks
@@ -65,8 +73,30 @@ func NewGame() *Game {
 
 // Update updates the game logic
 func (g *Game) Update() error {
+	// Handle reconnection
 	if !g.connected {
+		if !g.reconnecting {
+			g.reconnecting = true
+			log.Println("Connection lost. Attempting to reconnect...")
+		}
+
+		// Try to reconnect every interval
+		if time.Since(g.lastReconnectAttempt) > g.reconnectInterval {
+			g.lastReconnectAttempt = time.Now()
+			
+			// Try to reconnect in a goroutine to avoid blocking
+			go func() {
+				log.Println("Reconnecting...")
+				if err := g.netClient.TryReconnect("Player"); err != nil {
+					log.Printf("Reconnection failed: %v", err)
+				} else {
+					log.Println("Reconnection successful!")
+				}
+			}()
+		}
 		return nil
+	} else {
+		g.reconnecting = false
 	}
 
 	g.frameCount++
@@ -110,7 +140,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.renderer.DrawBackground(screen)
 
 	if !g.connected {
-		ebitenutil.DebugPrint(screen, "Connecting...")
+		if g.reconnecting {
+			ebitenutil.DebugPrint(screen, "Connection lost. Reconnecting...")
+		} else {
+			ebitenutil.DebugPrint(screen, "Connecting...")
+		}
 		return
 	}
 

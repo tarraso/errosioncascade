@@ -32,6 +32,11 @@ func NewKCPConnection(addr string) *KCPConnection {
 	}
 }
 
+// GetAddress returns the server address
+func (c *KCPConnection) GetAddress() string {
+	return c.addr
+}
+
 // Connect connects to the server using KCP
 func (c *KCPConnection) Connect() error {
 	// Dial KCP server
@@ -68,22 +73,28 @@ func (c *KCPConnection) Connect() error {
 // Disconnect disconnects from the server
 func (c *KCPConnection) Disconnect() {
 	c.connMutex.Lock()
-	defer c.connMutex.Unlock()
 
 	if !c.connected {
+		c.connMutex.Unlock()
 		return
 	}
 
 	c.connected = false
+	wasConnected := c.conn != nil
 
 	if c.conn != nil {
 		c.conn.Close()
+		c.conn = nil
 	}
 
-	log.Println("Disconnected from server")
+	c.connMutex.Unlock()
 
-	if c.OnDisconnected != nil {
-		c.OnDisconnected()
+	if wasConnected {
+		log.Println("Disconnected from server")
+
+		if c.OnDisconnected != nil {
+			c.OnDisconnected()
+		}
 	}
 }
 
