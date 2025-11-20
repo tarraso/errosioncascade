@@ -6,6 +6,7 @@ import (
 	"erosioncascade/pkg/shared/types"
 	"log"
 	"sync"
+	"time"
 )
 
 // NetworkClient manages the connection to the game server
@@ -28,9 +29,10 @@ type NetworkClient struct {
 	players      map[uint32]protocol.PlayerUpdate
 	playersMutex sync.RWMutex
 
-	// Predicted positions for smooth remote player movement
-	predictedPositions map[uint32]types.Vec2
-	predictionMutex    sync.RWMutex
+	// Interpolation buffer
+	snapshots       []Snapshot
+	snapshotMutex   sync.RWMutex
+	interpolationMs int64
 
 	// Frame tracking
 	lastServerFrame uint64
@@ -41,12 +43,19 @@ type NetworkClient struct {
 	OnStateUpdate  func()
 }
 
+// Snapshot represents the world state at a specific point in time
+type Snapshot struct {
+	Timestamp int64
+	Players   map[uint32]protocol.PlayerUpdate
+}
+
 // NewNetworkClient creates a new network client
 func NewNetworkClient(serverAddr string) *NetworkClient {
 	nc := &NetworkClient{
-		conn:               network.NewKCPConnection(serverAddr),
-		players:            make(map[uint32]protocol.PlayerUpdate),
-		predictedPositions: make(map[uint32]types.Vec2),
+		conn:            network.NewKCPConnection(serverAddr),
+		players:         make(map[uint32]protocol.PlayerUpdate),
+		snapshots:       make([]Snapshot, 0),
+		interpolationMs: 100, // 100ms interpolation delay
 	}
 
 	// Setup connection callbacks
@@ -160,36 +169,69 @@ func (nc *NetworkClient) GetPlayer(id uint32) (protocol.PlayerUpdate, bool) {
 	return p, ok
 }
 
-// GetPredictedPosition returns the predicted position for a player
-func (nc *NetworkClient) GetPredictedPosition(id uint32) (types.Vec2, bool) {
-	nc.predictionMutex.RLock()
-	defer nc.predictionMutex.RUnlock()
-	pos, ok := nc.predictedPositions[id]
-	return pos, ok
-}
+// GetInterpolatedPlayer returns the interpolated position for a player at the given render time
+func (nc *NetworkClient) GetInterpolatedPlayer(id uint32, renderTime int64) (types.Vec2, bool) {
+	nc.snapshotMutex.RLock()
+	defer nc.snapshotMutex.RUnlock()
 
-// UpdatePredictions updates predicted positions for all remote players
-func (nc *NetworkClient) UpdatePredictions() {
-	nc.playersMutex.RLock()
-	nc.predictionMutex.Lock()
-
-	for id, player := range nc.players {
-		// Update predicted position by applying velocity
-		predicted, exists := nc.predictedPositions[id]
-		if !exists {
-			// Initialize with server position
-			predicted = player.Position
-		}
-
-		// Apply velocity for prediction
-		predicted.X += player.Velocity.X
-		predicted.Y += player.Velocity.Y
-
-		nc.predictedPositions[id] = predicted
+	if len(nc.snapshots) < 2 {
+		return types.Vec2{}, false
 	}
 
-	nc.predictionMutex.Unlock()
-	nc.playersMutex.RUnlock()
+	// Find the two snapshots surrounding renderTime
+	// Snapshots are sorted by timestamp (oldest first)
+	
+	// 1. If renderTime is older than our oldest snapshot, use the oldest
+	if renderTime <= nc.snapshots[0].Timestamp {
+		if p, ok := nc.snapshots[0].Players[id]; ok {
+			return p.Position, true
+		}
+		return types.Vec2{}, false
+	}
+
+	// 2. If renderTime is newer than our newest snapshot, use the newest
+	if renderTime >= nc.snapshots[len(nc.snapshots)-1].Timestamp {
+		if p, ok := nc.snapshots[len(nc.snapshots)-1].Players[id]; ok {
+			return p.Position, true
+		}
+		return types.Vec2{}, false
+	}
+
+	// 3. Find the two snapshots we are between
+	for i := 0; i < len(nc.snapshots)-1; i++ {
+		snapA := nc.snapshots[i]
+		snapB := nc.snapshots[i+1]
+
+		if renderTime >= snapA.Timestamp && renderTime < snapB.Timestamp {
+			// We are between A and B
+			playerA, okA := snapA.Players[id]
+			playerB, okB := snapB.Players[id]
+
+			if !okA || !okB {
+				// Player missing in one of the snapshots, can't interpolate
+				if okB {
+					return playerB.Position, true
+				}
+				if okA {
+					return playerA.Position, true
+				}
+				return types.Vec2{}, false
+			}
+
+			// Interpolate
+			delta := float64(renderTime - snapA.Timestamp)
+			total := float64(snapB.Timestamp - snapA.Timestamp)
+			t := delta / total
+
+			// Linear interpolation
+			return types.Vec2{
+				X: playerA.Position.X + (playerB.Position.X-playerA.Position.X)*t,
+				Y: playerA.Position.Y + (playerB.Position.Y-playerA.Position.Y)*t,
+			}, true
+		}
+	}
+
+	return types.Vec2{}, false
 }
 
 // Connection callbacks
@@ -308,15 +350,29 @@ func (nc *NetworkClient) handleUpdate(data []byte) {
 
 	// Update players
 	nc.playersMutex.Lock()
-	nc.predictionMutex.Lock()
 	for i := uint8(0); i < packet.PlayerCount; i++ {
 		p := packet.Players[i]
 		nc.players[p.ID] = p
-		// Reset predicted position to server position
-		nc.predictedPositions[p.ID] = p.Position
 	}
-	nc.predictionMutex.Unlock()
+	
+	// Create snapshot for interpolation
+	snapshot := Snapshot{
+		Timestamp: time.Now().UnixMilli(),
+		Players:   make(map[uint32]protocol.PlayerUpdate),
+	}
+	for _, p := range nc.players {
+		snapshot.Players[p.ID] = p
+	}
 	nc.playersMutex.Unlock()
+	
+	// Add to snapshot buffer
+	nc.snapshotMutex.Lock()
+	nc.snapshots = append(nc.snapshots, snapshot)
+	// Keep last 20 snapshots (approx 1 second at 20 updates/sec)
+	if len(nc.snapshots) > 20 {
+		nc.snapshots = nc.snapshots[len(nc.snapshots)-20:]
+	}
+	nc.snapshotMutex.Unlock()
 
 	if nc.OnStateUpdate != nil {
 		nc.OnStateUpdate()

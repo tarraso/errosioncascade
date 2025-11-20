@@ -5,6 +5,7 @@ import (
 	"erosioncascade/pkg/shared/protocol"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -98,8 +99,8 @@ func (g *Game) Update() error {
 	px, py := g.player.GetPosition()
 	g.camera.Follow(px, py, g.levelWidth, g.levelHeight)
 
-	// Update predictions for all remote players
-	g.netClient.UpdatePredictions()
+	// Update predictions for all remote players - REMOVED (using interpolation now)
+	// g.netClient.UpdatePredictions()
 
 	return nil
 }
@@ -142,14 +143,17 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	localX, localY, _, _ := g.player.GetBounds()
 	g.renderer.DrawPlayer(screen, localX, localY, pw, ph, cameraX, cameraY)
 
-	// Draw other players using predicted positions
+	// Draw other players using interpolation
+	renderTime := time.Now().UnixMilli() - 100 // 100ms interpolation delay
+	
 	for _, p := range players {
 		if p.ID != g.playerID {
-			// Use predicted position if available, otherwise use server position
-			pos, hasPrediction := g.netClient.GetPredictedPosition(p.ID)
-			if hasPrediction {
+			// Use interpolated position if available
+			pos, hasInterpolation := g.netClient.GetInterpolatedPlayer(p.ID, renderTime)
+			if hasInterpolation {
 				g.renderer.DrawPlayer(screen, pos.X, pos.Y, pw, ph, cameraX, cameraY)
 			} else {
+				// Fallback to raw position
 				g.renderer.DrawPlayer(screen, p.Position.X, p.Position.Y, pw, ph, cameraX, cameraY)
 			}
 		}
