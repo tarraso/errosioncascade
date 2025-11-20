@@ -1,7 +1,9 @@
-package main
+package game
 
 import (
-	"ebitgame/physics"
+	"erosioncascade/pkg/shared/physics"
+	"erosioncascade/pkg/shared/types"
+	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -89,7 +91,50 @@ func (r *Renderer) DrawPlayer(screen *ebiten.Image, playerX, playerY, playerWidt
 	ebitenutil.DrawRect(screen, screenX, screenY, playerWidth, playerHeight, ColorPlayer)
 }
 
+// DrawTilesViewport draws tiles from server viewport data
+func (r *Renderer) DrawTilesViewport(screen *ebiten.Image, level [][]int, viewport types.Rect, cameraX, cameraY float64) {
+	// Tiles are relative to viewport origin
+	// Need to convert viewport tile coordinates to world pixel coordinates
+	for y, row := range level {
+		for x, tile := range row {
+			if tile != TileEmpty {
+				// World tile coordinates
+				worldTileX := viewport.X + x
+				worldTileY := viewport.Y + y
+
+				// World pixel coordinates
+				worldX := float64(worldTileX * TileSize)
+				worldY := float64(worldTileY * TileSize)
+
+				// Screen coordinates
+				screenX := worldX - cameraX
+				screenY := worldY - cameraY
+
+				// Only draw if visible
+				if screenX+TileSize >= 0 && screenX < ScreenWidth && screenY+TileSize >= 0 && screenY < ScreenHeight {
+					var color color.Color
+					switch tile {
+					case TileSolid:
+						color = ColorTileSolid
+					case TileWater:
+						color = ColorWater
+					case TileWaterSource:
+						color = ColorWaterSource
+					case TileFallable:
+						color = ColorTileFallable
+					case TileFallenSolid:
+						color = ColorTileFallenSolid
+					default:
+						continue
+					}
+					ebitenutil.DrawRect(screen, screenX, screenY, TileSize, TileSize, color)
+				}
+			}
+		}
+	}
+}
+
 // DrawDebugInfo draws debug information
 func (r *Renderer) DrawDebugInfo(screen *ebiten.Image) {
-	ebitenutil.DebugPrint(screen, "Arrow Keys / AD to move, Hold Space / W for rocket thrust")
+	// Will be updated with player position by game
 }

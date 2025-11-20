@@ -1,4 +1,4 @@
-package main
+package game
 
 // Camera represents the game camera
 type Camera struct {

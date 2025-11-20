@@ -1,11 +1,11 @@
-package main
+package game
 
 import "image/color"
 
 // Screen constants
 const (
-	ScreenWidth  = 1280
-	ScreenHeight = 720
+	ScreenWidth  = 1920
+	ScreenHeight = 1080
 )
 
 // Tile constants

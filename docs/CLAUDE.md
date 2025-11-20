@@ -5,21 +5,43 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build and Run
 
 ```bash
-# Build the game
-go build -o ebitgame
+# Build both client and server
+make all
 
-# Run the game
-./ebitgame
+# Run server (headless)
+make run-server
+
+# Run client (in separate terminal)
+make run-client
+
+# Or build individually
+make client   # builds bin/ecclient
+make server   # builds bin/ecserver
 ```
 
 ## Architecture Overview
 
-This is a 2D platformer game built with Ebitengine (formerly Ebiten) featuring a time-scheduled parallel physics system.
+**ErosionCascade** is a multiplayer 2D platformer with dynamic terrain physics (water flow, falling tiles) built on a client-server architecture using KCP/UDP networking.
 
 ### Core Components
 
-- **main.go**: Entry point that initializes and runs the game loop
-- **game.go**: Main `Game` struct that coordinates all components (player, camera, level, physics, renderer) and implements Ebitengine's `Game` interface (`Update()`, `Draw()`, `Layout()`)
+**Client (`cmd/client/`, `pkg/client/`):**
+- **main.go**: Client entry point, initializes Ebitengine window
+- **game/game.go**: Main game loop with rendering and client-side prediction
+- **game/networkclient.go**: KCP network client, handles server communication
+- **game/player.go**: Player physics and input handling
+- **game/renderer.go**: Tile and player rendering
+
+**Server (`cmd/server/`, `pkg/server/`):**
+- **main.go**: Server entry point, generates terrain and runs headless simulation
+- **game/server.go**: Server game loop, physics simulation, player management
+- **game/spawn.go**: Smart spawning system (near water sources)
+- **network/kcp_listener.go**: KCP/UDP server with timeout detection
+
+**Shared (`pkg/shared/`):**
+- **physics/**: Deterministic physics engine (water flow, falling tiles)
+- **protocol/**: Binary network protocol encoding/decoding
+- **types/**: Common types (Vec2, PlayerState, etc.)
 
 ### Physics System Architecture
 
