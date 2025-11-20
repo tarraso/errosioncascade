@@ -30,6 +30,9 @@ type Server struct {
 	currentFrame uint64
 	tickRate     time.Duration
 
+	// Bandwidth optimization
+	accumulatedChanges map[types.Vec2]int32 // coord -> new value
+
 	// Running state
 	running bool
 	done    chan struct{}
@@ -52,15 +55,16 @@ func NewServer(worldWidth, worldHeight int, listenAddr string) *Server {
 	kcpListener := network.NewKCPListener(listenAddr)
 
 	server := &Server{
-		worldWidth:      worldWidth,
-		worldHeight:     worldHeight,
-		physics:         physicsManager,
-		kcpListener:     kcpListener,
-		players:         make(map[uint32]*PlayerSession),
-		sessionToPlayer: make(map[uint32]uint32),
-		nextPlayerID:    1,
-		tickRate:        time.Second / protocol.ServerTickRate,
-		done:            make(chan struct{}),
+		worldWidth:         worldWidth,
+		worldHeight:        worldHeight,
+		physics:            physicsManager,
+		kcpListener:        kcpListener,
+		players:            make(map[uint32]*PlayerSession),
+		sessionToPlayer:    make(map[uint32]uint32),
+		nextPlayerID:       1,
+		tickRate:           time.Second / protocol.ServerTickRate,
+		accumulatedChanges: make(map[types.Vec2]int32),
+		done:               make(chan struct{}),
 	}
 
 	// Setup network callbacks
@@ -119,6 +123,18 @@ func (s *Server) tick() {
 
 	// 1. Update physics simulation
 	s.physics.Update()
+
+	// Accumulate changes for bandwidth optimization
+	changes := s.physics.GetTileChanges()
+	for _, change := range changes {
+		// Store the latest value for this coordinate
+		// We use Vec2 as key (float64) but cast to int for map key
+		// Actually, let's use a struct key or string key, or just types.Vec2 if it works as key
+		// types.Vec2 contains float64 which is risky for map keys, but here coordinates are integers.
+		// Let's cast to int for safety.
+		key := types.Vec2{X: float64(change.X), Y: float64(change.Y)}
+		s.accumulatedChanges[key] = int32(change.NewValue)
+	}
 
 	// 2. Update player collisions
 	level := s.physics.GetLevel()
@@ -562,8 +578,9 @@ func (s *Server) broadcastUpdates() {
 
 	// Send personalized updates to each connected session
 	// Send full viewport 20 times per second (every 3 frames)
-	sendFullViewport := s.currentFrame%3 == 0
-
+	// With delta compression, we can send full viewport much less frequently if nothing changed
+	// But for now, let's keep the logic: if viewport moved, send full. If not, send deltas.
+	
 	s.playersMutex.RLock()
 	for sessionID, playerID := range s.sessionToPlayer {
 		player, ok := s.players[playerID]
@@ -575,10 +592,41 @@ func (s *Server) broadcastUpdates() {
 		currentViewport := player.Camera.GetViewportRect(s.worldWidth, s.worldHeight)
 
 		var tileData [][]int32
-		if sendFullViewport {
-			// Send full viewport tile data 20 times per second
+		var deltas []protocol.TileDelta
+		
+		// Check if viewport moved
+		viewportMoved := currentViewport.X != player.LastViewport.X || 
+						 currentViewport.Y != player.LastViewport.Y ||
+						 currentViewport.W != player.LastViewport.W ||
+						 currentViewport.H != player.LastViewport.H
+
+		if viewportMoved {
+			// Viewport moved - must send full update
 			tileData = player.Camera.GetVisibleTiles(level, s.worldWidth, s.worldHeight)
 			player.LastViewport = currentViewport
+		} else {
+			// Viewport didn't move - send deltas
+			// Filter accumulated changes for this viewport
+			deltas = make([]protocol.TileDelta, 0)
+			for pos, val := range s.accumulatedChanges {
+				x := int(pos.X)
+				y := int(pos.Y)
+				
+				// Check if change is within viewport
+				if x >= currentViewport.X && x < currentViewport.X+currentViewport.W &&
+				   y >= currentViewport.Y && y < currentViewport.Y+currentViewport.H {
+					
+					// Calculate relative coordinates
+					relX := int16(x - currentViewport.X)
+					relY := int16(y - currentViewport.Y)
+					
+					deltas = append(deltas, protocol.TileDelta{
+						X:        relX,
+						Y:        relY,
+						NewValue: val,
+					})
+				}
+			}
 		}
 
 		// Build update packet with viewport info
@@ -587,8 +635,8 @@ func (s *Server) broadcastUpdates() {
 			Frame:       s.currentFrame,
 			Viewport:    currentViewport,
 			TileData:    tileData,
-			DeltaCount:  0,
-			Deltas:      []protocol.TileDelta{},
+			DeltaCount:  uint16(len(deltas)),
+			Deltas:      deltas,
 			PlayerCount: uint8(len(playerUpdates)),
 			Players:     playerUpdates,
 		}
@@ -609,4 +657,11 @@ func (s *Server) broadcastUpdates() {
 		}(sessionID, data)
 	}
 	s.playersMutex.RUnlock()
+	
+	// Clear accumulated changes after broadcast
+	// Note: This assumes all clients are updated at the same rate (which they are)
+	// If we had different update rates per client, we'd need per-client change tracking
+	for k := range s.accumulatedChanges {
+		delete(s.accumulatedChanges, k)
+	}
 }

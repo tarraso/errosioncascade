@@ -157,8 +157,17 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	// Draw debug info
 	if len(players) > 0 {
-		debugText := fmt.Sprintf("Arrow Keys/AD: move | Space/W: thrust\nPlayers: %d | Pos: (%.0f, %.0f) | Cam: (%.0f, %.0f)",
-			len(players), localX, localY, cameraX, cameraY)
+		stats := g.netClient.GetStats()
+		
+		// Calculate simple packet loss percentage
+		lossPct := 0.0
+		if stats.PacketsSent > 0 {
+			lossPct = float64(stats.PacketsLost) / float64(stats.PacketsSent) * 100.0
+		}
+
+		debugText := fmt.Sprintf("Arrow Keys/AD: move | Space/W: thrust\nPlayers: %d | Pos: (%.0f, %.0f) | Cam: (%.0f, %.0f)\nRTT: %dms (Jitter: %dms) | Loss: %.2f%% (%d/%d)",
+			len(players), localX, localY, cameraX, cameraY,
+			stats.SRTT, stats.RTTVar, lossPct, stats.PacketsLost, stats.PacketsSent)
 		ebitenutil.DebugPrint(screen, debugText)
 	} else {
 		ebitenutil.DebugPrint(screen, "No players received yet...")

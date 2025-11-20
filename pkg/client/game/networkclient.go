@@ -114,6 +114,11 @@ func (nc *NetworkClient) GetPlayerID() uint32 {
 	return nc.playerID
 }
 
+// GetStats returns current network statistics
+func (nc *NetworkClient) GetStats() network.NetworkStats {
+	return nc.conn.GetStats()
+}
+
 // GetWorldSize returns the world dimensions
 func (nc *NetworkClient) GetWorldSize() (int, int) {
 	nc.stateMutex.RLock()

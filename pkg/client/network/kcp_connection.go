@@ -162,3 +162,25 @@ func (c *KCPConnection) IsConnected() bool {
 	defer c.connMutex.RUnlock()
 	return c.connected
 }
+
+// GetStats returns current network statistics
+func (c *KCPConnection) GetStats() NetworkStats {
+	c.connMutex.RLock()
+	defer c.connMutex.RUnlock()
+
+	if !c.connected || c.conn == nil {
+		return NetworkStats{}
+	}
+
+	// Get global KCP stats (since we only have one connection, this is fine)
+	snmp := kcp.DefaultSnmp.Copy()
+
+	return NetworkStats{
+		// RTT is not directly exposed, use SRTT
+		SRTT:           int(c.conn.GetSRTT()),
+		RTTVar:         int(c.conn.GetSRTTVar()),
+		PacketsSent:    snmp.OutSegs,
+		PacketsLost:    snmp.LostSegs,
+		PacketsRetrans: snmp.RetransSegs,
+	}
+}
