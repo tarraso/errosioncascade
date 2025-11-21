@@ -2,6 +2,8 @@
 
 A 2D platformer game with dynamic terrain physics (water flow and falling tiles), built for multiplayer with optimized client-server architecture.
 
+![Game Screenshot](docs/screenshot.png)
+
 ## Features
 
 - **Multiplayer Networking**: KCP/UDP low-latency networking (15-20ms)
